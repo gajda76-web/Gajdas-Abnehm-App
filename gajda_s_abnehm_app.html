@@ -1,0 +1,228 @@
+<!-- ... existing code ... -->
+        <!-- ANSICHT 1: REZEPTE (STARTSEITE)        -->
+        <!-- ====================================== -->
+        <section id="viewRecipes" class="space-y-5 sm:space-y-6">
+
+            <!-- Sicherungserinnerung Banner (Startseite) -->
+            <div id="backupReminderBanner" class="hidden bg-amber-50 border border-amber-200 rounded-3xl p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                        <i data-lucide="shield-alert" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-wider text-amber-800">Sicherungserinnerung</p>
+                        <p id="backupReminderText" class="text-sm font-medium text-amber-950 mt-0.5">Du hast deine Daten noch nicht gesichert.</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 sm:ml-auto">
+                    <button type="button" onclick="exportBackupJSON()" class="flex-1 sm:flex-none min-h-[44px] px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-sm font-bold shadow-sm transition-all active:scale-95 flex items-center justify-center gap-1.5">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Jetzt sichern</span>
+                    </button>
+                    <button type="button" onclick="dismissBackupBanner()" class="min-h-[44px] px-3.5 py-2 bg-white hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-sm font-semibold transition-all active:scale-95">
+                        Später
+                    </button>
+                </div>
+            </div>
+
+            <!-- Direkt sichtbare Tagesziel-Leiste mit 3 Live-Fortschrittsbalken -->
+            <div class="bg-white rounded-3xl p-4 sm:p-5 border border-sage-100 shadow-sm space-y-4">
+<!-- ... existing code ... -->
+                    <button onclick="saveGoalsFromPlanner()" class="w-full min-h-[48px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md active:scale-[0.98] transition-all">
+                        Ziele speichern
+                    </button>
+                </div>
+            </div>
+
+            <!-- JSON-Backup & Sicherungsstatus -->
+            <div class="bg-white rounded-3xl p-5 sm:p-6 border border-sage-100 shadow-sm space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-bold text-gray-900 flex items-center gap-2">
+                            <i data-lucide="shield-check" class="w-5 h-5 text-emerald-600"></i>
+                            Datensicherung (JSON-Backup)
+                        </h3>
+                        <p id="lastBackupDateDisplay" class="text-sm text-gray-600 mt-1">Noch keine Sicherung erstellt</p>
+                    </div>
+                    <span id="backupStatusBadge" class="self-start sm:self-center px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+                        Empfohlen
+                    </span>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2.5">
+                    <button type="button" onclick="exportBackupJSON()" class="flex-1 min-h-[48px] px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Exportieren</span>
+                    </button>
+                    <label class="flex-1 min-h-[48px] px-4 py-2.5 bg-sage-50 hover:bg-sage-100 text-sage-800 border border-sage-200 font-bold rounded-xl text-sm flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-all">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        <span>Importieren</span>
+                        <input type="file" accept="application/json,.json" onchange="importBackupJSON(event)" class="hidden">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Liste der heutigen Mahlzeiten -->
+<!-- ... existing code ... -->
+        const DEFAULT_RECIPES = []; // Bewusst leer: nur eigene Rezepte
+        const DEFAULT_GOALS = { kcal: 1800, fat: 60, protein: 120 };
+
+        let recipes = [];
+        let dailyPlan = []; // Array aus { planId, recipeId, title, category, mealType, portions, calories, protein, carbs, fat }
+        let goals = { ...DEFAULT_GOALS };
+        let lastBackupDate = localStorage.getItem('gajda_last_backup_date') || null;
+        let backupBannerDismissed = false;
+        let currentCategory = 'Alle';
+<!-- ... existing code ... -->
+        function saveRecipes() { localStorage.setItem('gajda_recipes', JSON.stringify(recipes)); }
+        function savePlan() { localStorage.setItem(`gajda_plan_${todayKey}`, JSON.stringify(dailyPlan)); }
+        function saveGoalsToStorage() { localStorage.setItem('gajda_goals', JSON.stringify(goals)); }
+
+        // ============================================================
+        // SICHERUNGSERINNERUNG & JSON-BACKUP
+        // ============================================================
+        function formatBackupDateTime(isoString) {
+            if (!isoString) return null;
+            const d = new Date(isoString);
+            if (isNaN(d.getTime())) return null;
+            const datePart = d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            const timePart = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+            return `${datePart}, ${timePart} Uhr`;
+        }
+
+        function getDaysSinceLastBackup() {
+            if (!lastBackupDate) return null;
+            const d = new Date(lastBackupDate);
+            if (isNaN(d.getTime())) return null;
+            const diffMs = Date.now() - d.getTime();
+            return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+        }
+
+        function updateBackupUI() {
+            const displayEl = document.getElementById('lastBackupDateDisplay');
+            const badgeEl = document.getElementById('backupStatusBadge');
+            const bannerEl = document.getElementById('backupReminderBanner');
+            const bannerTextEl = document.getElementById('backupReminderText');
+
+            const formatted = formatBackupDateTime(lastBackupDate);
+            const daysAgo = getDaysSinceLastBackup();
+            const isOutdated = daysAgo === null || daysAgo >= 7;
+
+            if (displayEl && badgeEl) {
+                if (!formatted) {
+                    displayEl.textContent = 'Noch keine Sicherung erstellt';
+                    badgeEl.textContent = 'Empfohlen';
+                    badgeEl.className = 'self-start sm:self-center px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800';
+                } else {
+                    displayEl.textContent = `Letzte Sicherung: ${formatted}`;
+                    if (daysAgo >= 7) {
+                        badgeEl.textContent = 'Älter als 7 Tage';
+                        badgeEl.className = 'self-start sm:self-center px-3 py-1 rounded-full text-xs font-bold bg-orange-100 text-orange-800';
+                    } else {
+                        badgeEl.textContent = 'Aktuell';
+                        badgeEl.className = 'self-start sm:self-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800';
+                    }
+                }
+            }
+
+            if (bannerEl && bannerTextEl) {
+                if (isOutdated && !backupBannerDismissed) {
+                    if (daysAgo === null) {
+                        bannerTextEl.textContent = 'Du hast deine Daten noch nicht gesichert.';
+                    } else {
+                        bannerTextEl.textContent = `Du hast deine Daten seit ${daysAgo} Tagen nicht gesichert.`;
+                    }
+                    bannerEl.classList.remove('hidden');
+                } else {
+                    bannerEl.classList.add('hidden');
+                }
+            }
+        }
+
+        function dismissBackupBanner() {
+            backupBannerDismissed = true;
+            const bannerEl = document.getElementById('backupReminderBanner');
+            if (bannerEl) bannerEl.classList.add('hidden');
+        }
+
+        function exportBackupJSON() {
+            try {
+                const nowIso = new Date().toISOString();
+                lastBackupDate = nowIso;
+                localStorage.setItem('gajda_last_backup_date', lastBackupDate);
+
+                const payload = {
+                    appDataVersion: 2,
+                    exportedAt: nowIso,
+                    lastBackupDate: nowIso,
+                    recipes,
+                    dailyPlan,
+                    goals,
+                    appLogo: localStorage.getItem('gajda_app_logo') || null
+                };
+
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                const dateStamp = nowIso.split('T')[0];
+                a.href = url;
+                a.download = `gajdas-abnehm-app-backup-${dateStamp}.json`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+
+                backupBannerDismissed = false;
+                updateBackupUI();
+                showToast('Sicherung erfolgreich heruntergeladen!');
+            } catch (err) {
+                showToast('Fehler beim Erstellen der Sicherung.', 'error');
+            }
+        }
+
+        function importBackupJSON(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (Array.isArray(data.recipes)) {
+                        recipes = data.recipes;
+                        saveRecipes();
+                    }
+                    if (Array.isArray(data.dailyPlan)) {
+                        dailyPlan = data.dailyPlan;
+                        savePlan();
+                    }
+                    if (data.goals && typeof data.goals === 'object') {
+                        goals = { ...DEFAULT_GOALS, ...data.goals };
+                        saveGoalsToStorage();
+                        syncGoalInputs();
+                    }
+                    if (data.lastBackupDate) {
+                        lastBackupDate = data.lastBackupDate;
+                        localStorage.setItem('gajda_last_backup_date', lastBackupDate);
+                    }
+                    if (data.appLogo) {
+                        localStorage.setItem('gajda_app_logo', data.appLogo);
+                    }
+                    updateBackupUI();
+                    renderRecipes();
+                    renderPlanner();
+                    showToast('Backup erfolgreich importiert!');
+                } catch (err) {
+                    showToast('Ungültige Backup-Datei.', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function syncGoalInputs() {
+<!-- ... existing code ... -->
+        function renderDate() {
+            const options = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+            document.getElementById('currentDateDisplay').textContent = new Date().toLocaleDateString('de-DE', options);
+            updateBackupUI();
+        }
+<!-- ... existing code ... -->S
